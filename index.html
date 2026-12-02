@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mô phỏng 3D Pin Mặt Trời - Tùy chỉnh từng khối mái</title>
+  <style>
+    * { box-sizing: border-box; font-family: Segoe UI, Arial, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; overflow: hidden; background: #0f172a; color: #e2e8f0; }
+    #canvas-container { flex: 1; position: relative; background: #0b1120; }
+    svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; }
+    svg:active { cursor: grabbing; }
+    #controls {
+      width: 390px; background: #1e293b; padding: 14px; overflow-y: auto;
+      border-left: 1px solid #334155; display: flex; flex-direction: column; gap: 10px;
+    }
+    h1 { font-size: 16px; margin: 0; color: #38bdf8; }
+    .group { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .group-header {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #1e293b; padding-bottom: 6px;
+    }
+    .group-title { font-size: 12px; font-weight: 700; color: #7dd3fc; }
+    .row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; gap: 8px; }
+    .input-wrap { display: flex; align-items: center; gap: 5px; width: 130px; }
+    input[type="number"] {
+      background: #1e293b; color: #fff; border: 1px solid #475569; border-radius: 5px;
+      padding: 5px 7px; font-size: 12.5px; font-weight: 600; width: 100%; text-align: right;
+    }
+    input[type="number"]:focus { outline: none; border-color: #38bdf8; background: #0f172a; }
+    .unit { font-size: 11px; color: #94a3b8; width: 26px; }
+    
+    /* Thẻ cấu hình từng khối mái độc lập */
+    .roof-card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 6px;
+      padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .roof-card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 700; color: #f8fafc;
+    }
+    .roof-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    }
+    .mini-field {
+      display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #94a3b8;
+    }
+    .mini-field input { text-align: left; padding: 4px 6px; font-size: 12px; }
+
+    .btn-add {
+      background: #059669; color: #fff; border: none; border-radius: 5px;
+      padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .btn-add:hover { background: #047857; }
+    .btn-del {
+      background: #991b1b; color: #fecaca; border: none; border-radius: 4px;
+      padding: 2px 7px; font-size: 11px; cursor: pointer;
+    }
+    .btn-del:hover { background: #b91c1c; }
+
+    .stats { background: #064e3b; border: 1px solid #10b981; color: #ecfdf5; border-radius: 8px; padding: 10px; font-size: 12.5px; line-height: 1.5; }
+    .btn-row { display: flex; gap: 6px; }
+    button.main-btn { flex: 1; background: #0284c7; color: #fff; border: none; border-radius: 5px; padding: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button.main-btn:hover { background: #0369a1; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    #hud {
+      position: absolute; top: 12px; left: 12px; background: rgba(15, 23, 42, 0.9);
+      padding: 8px 12px; border-radius: 8px; font-size: 12px; color: #cbd5e1; border: 1px solid #334155;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <div id="hud">Kéo chuột trái: Xoay 3D • Cuộn chuột: Thu phóng • Chuột phải (hoặc Shift+Kéo): Di chuyển</div>
+    <svg id="scene3d" xmlns="http://w3.org"></svg>
+  </div>
+
+  <aside id="controls">
+    <h1>Mô phỏng 3D Pin Mặt Trời</h1>
+
+    <div class="group">
+      <div class="group-header">
+        <span class="group-title">1. DANH SÁCH KHỐI MÁI NHÀ (<span id="roofCountLabel">2</span>)</span>
+        <button type="button" class="btn-add" id="addRoofBtn">+ Thêm khối mái</button>
+      </div>
+      <div id="roofListContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+
+    <div class="group">
+      <div class="group-header">
+        <span class="group-title">2. KÍCH THƯỚC TẤM PIN</span>
+      </div>
+      <div class="row"><span>Chiều dài tấm pin</span><div class="input-wrap"><input type="number" id="panelL" min="0.5" max="5" step="0.01" value="2.27" /><span class="unit">m</span></div></div>
+      <div class="row"><span>Chiều rộng tấm pin</span><div class="input-wrap"><input type="number" id="panelW" min="0.3" max="3" step="0.01" value="1.13" /><span class="unit">m</span></div></div>
+      <div class="row"><span>Độ dày tấm pin</span><div class="input-wrap"><input type="number" id="panelT" min="1" max="15" step="0.1" value="3.5" /><span class="unit">cm</span></div></div>
+    </div>
+
+    <div class="group">
+      <div class="group-header">
+        <span class="group-title">3. THÔNG SỐ LẮP ĐẶT CHUNG</span>
+      </div>
+      <div class="row"><span>Góc nghiêng tấm pin</span><div class="input-wrap"><input type="number" id="tilt" min="0" max="75" step="0.5" value="15" /><span class="unit">độ</span></div></div>
+      <div class="row"><span>Chiều cao chân giàn</span><div class="input-wrap"><input type="number" id="mountH" min="0.05" max="5" step="0.05" value="0.35" /><span class="unit">m</span></div></div>
+      <div class="row"><span>Khe hở giữa 2 tấm</span><div class="input-wrap"><input type="number" id="spacing" min="0" max="100" step="0.5" value="3" /><span class="unit">cm</span></div></div>
+      <div class="row"><span>Góc xoay hướng</span><div class="input-wrap"><input type="number" id="azimuth" min="-180" max="180" step="1" value="0" /><span class="unit">độ</span></div></div>
+    </div>
+
+    <div class="stats" id="statsBox"></div>
+
+    <div class="btn-row">
+      <button type="button" class="main-btn" id="resetBtn">Mặc định</button>
+      <button type="button" class="main-btn secondary" id="topViewBtn">Nhìn trên</button>
+      <button type="button" class="main-btn secondary" id="isoViewBtn">Góc 3D</button>
+    </div>
+  </aside>
+
+  <script>
+    var svg = document.getElementById('scene3d');
+    var container = document.getElementById('canvas-container');
+    var roofListContainer = document.getElementById('roofListContainer');
+
+    // Dữ liệu từng khối mái độc lập
+    var roofs = [
+      { w: 6.0, l: 8.0, h: 3.0, gap: 0.0, panels: 8 },
+      { w: 5.0, l: 7.0, h: 4.2, gap: 1.5, panels: 6 }
+    ];
+
+    var yaw = 0.65;
+    var pitch = 0.55;
+    var zoom = 40;
+    var panX = 0;
+    var panY = 20;
+
+    function buildRoofCards() {
+      document.getElementById('roofCountLabel').textContent = roofs.length;
+      var html = '';
+      for (var i = 0; i < roofs.length; i++) {
+        var r = roofs[i];
+        var delBtn = roofs.length > 1
+          ? '<button type="button" class="btn-del" data-del="' + i + '">Xóa khối</button>'
+          : '';
+        var gapField = i === 0
+          ? '<div class="mini-field"><span>Vị trí khối đầu</span><input type="text" value="Mốc chuẩn (0 m)" disabled style="background:#0f172a;color:#64748b;border:1px solid #334155;border-radius:4px;padding:4px 6px;font-size:11px;"/></div>'
+          : '<div class="mini-field"><span>Cách khối #' + i + ' (m)</span><input type="number" step="0.1" min="0" max="50" data-idx="' + i + '" data-prop="gap" value="' + r.gap + '"/></div>';
+
+        html +=
+          '<div class="roof-card">' +
+            '<div class="roof-card-head">' +
+              '<span>Khối mái #' + (i + 1) + '</span>' +
+              delBtn +
+            '</div>' +
+            '<div class="roof-grid">' +
+              '<div class="mini-field"><span>Chiều rộng X (m)</span><input type="number" step="0.1" min="1" max="100" data-idx="' + i + '" data-prop="w" value="' + r.w + '"/></div>' +
+              '<div class="mini-field"><span>Chiều dài Z (m)</span><input type="number" step="0.1" min="1" max="100" data-idx="' + i + '" data-prop="l" value="' + r.l + '"/></div>' +
+              '<div class="mini-field"><span>Chiều cao Y (m)</span><input type="number" step="0.1" min="0.5" max="50" data-idx="' + i + '" data-prop="h" value="' + r.h + '"/></div>' +
+              '<div class="mini-field"><span>Số tấm pin trên khối</span><input type="number" step="1" min="0" max="500" data-idx="' + i + '" data-prop="panels" value="' + r.panels + '"/></div>' +
+              gapField +
+            '</div>' +
+          '</div>';
+      }
+      roofListContainer.innerHTML = html;
+
+      // Gán sự kiện thay đổi số liệu từng khối
+      var cardInputs = roofListContainer.querySelectorAll('input[type="number"]');
+      for (var k = 0; k < cardInputs.length; k++) {
+        cardInputs[k].oninput = function () {
+          var idx = parseInt(this.getAttribute('data-idx'), 10);
+          var prop = this.getAttribute('data-prop');
+          var v = parseFloat(this.value);
+          if (!isNaN(v)) {
+            roofs[idx][prop] = prop === 'panels' ? Math.max(0, Math.floor(v)) : v;
+            render();
+          }
+        };
+      }
+
+      // Gán sự kiện xóa khối mái
+      var delBtns = roofListContainer.querySelectorAll('.btn-del');
+      for (var d = 0; d < delBtns.length; d++) {
+        delBtns[d].onclick = function () {
+          var idx = parseInt(this.getAttribute('data-del'), 10);
+          roofs.splice(idx, 1);
+          buildRoofCards();
+          render();
+        };
+      }
+    }
+
+    document.getElementById('addRoofBtn').onclick = function () {
+      var last = roofs[roofs.length - 1];
+      roofs.push({
+        w: last ? last.w : 6.0,
+        l: last ? last.l : 8.0,
+        h: last ? last.h : 3.0,
+        gap: 1.5,
+        panels: last ? last.panels : 8
+      });
+      buildRoofCards();
+      render();
+    };
+
+    function project(x, y, z) {
+      var cy = Math.cos(yaw), sy = Math.sin(yaw);
+      var cp = Math.cos(pitch), sp = Math.sin(pitch);
