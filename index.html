@@ -1,123 +1,69 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <title>Mô phỏng 3D Pin Mặt Trời - Tùy chỉnh từng khối mái</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f6f7f2" />
+  <meta name="description" content="Công cụ mô phỏng và bố trí tấm pin năng lượng mặt trời trên mái nhà ở chế độ 2D và 3D." />
+  <title>Solar Studio — Thiết kế mái nhà năng lượng mặt trời</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; font-family: Segoe UI, Arial, sans-serif; }
-    body { margin: 0; display: flex; height: 100vh; overflow: hidden; background: #0f172a; color: #e2e8f0; }
-    #canvas-container { flex: 1; position: relative; background: #0b1120; }
-    svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; }
-    svg:active { cursor: grabbing; }
-    #controls {
-      width: 390px; background: #1e293b; padding: 14px; overflow-y: auto;
-      border-left: 1px solid #334155; display: flex; flex-direction: column; gap: 10px;
-    }
-    h1 { font-size: 16px; margin: 0; color: #38bdf8; }
-    .group { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .group-header {
-      display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid #1e293b; padding-bottom: 6px;
-    }
-    .group-title { font-size: 12px; font-weight: 700; color: #7dd3fc; }
-    .row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; gap: 8px; }
-    .input-wrap { display: flex; align-items: center; gap: 5px; width: 130px; }
-    input.std-num {
-      background: #1e293b; color: #fff; border: 1px solid #475569; border-radius: 5px;
-      padding: 5px 7px; font-size: 12.5px; font-weight: 600; width: 100%; text-align: right;
-    }
-    input.std-num:focus { outline: none; border-color: #38bdf8; background: #0f172a; }
-    .unit { font-size: 11px; color: #94a3b8; width: 26px; }
-    
-    .roof-card {
-      background: #1e293b; border: 1px solid #334155; border-radius: 6px;
-      padding: 8px; display: flex; flex-direction: column; gap: 6px;
-    }
-    .roof-card-head {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 12px; font-weight: 700; color: #f8fafc;
-    }
-    .roof-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-    }
-    .mini-field {
-      display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #94a3b8;
-    }
-    .mini-field input {
-      background: #0f172a; color: #fff; border: 1px solid #475569; border-radius: 4px;
-      text-align: left; padding: 4px 6px; font-size: 12px; font-weight: 600; width: 100%;
-    }
-    .mini-field input:focus { outline: none; border-color: #38bdf8; }
-
-    .btn-add {
-      background: #059669; color: #fff; border: none; border-radius: 5px;
-      padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
-    }
-    .btn-add:hover { background: #047857; }
-    .btn-del {
-      background: #991b1b; color: #fecaca; border: none; border-radius: 4px;
-      padding: 2px 7px; font-size: 11px; cursor: pointer;
-    }
-    .btn-del:hover { background: #b91c1c; }
-
-    .stats { background: #064e3b; border: 1px solid #10b981; color: #ecfdf5; border-radius: 8px; padding: 10px; font-size: 12.5px; line-height: 1.5; }
-    .btn-row { display: flex; gap: 6px; }
-    button.main-btn { flex: 1; background: #0284c7; color: #fff; border: none; border-radius: 5px; padding: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    button.main-btn:hover { background: #0369a1; }
-    button.secondary { background: #334155; }
-    button.secondary:hover { background: #475569; }
-    #hud {
-      position: absolute; top: 12px; left: 12px; background: rgba(15, 23, 42, 0.9);
-      padding: 8px 12px; border-radius: 8px; font-size: 12px; color: #cbd5e1; border: 1px solid #334155;
-      pointer-events: none;
-    }
+    :root{font-family:'DM Sans',sans-serif;color:#202b24;background:#f6f7f2;font-synthesis:none;text-rendering:optimizeLegibility;--ink:#202b24;--muted:#758078;--line:#e4e9e1;--green:#28794e;--green-dark:#1e613d;--lime:#d9f36a;--panel:#172c3b;--soft:#f0f3ed;--white:#fff}
+    *{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #9acb59;outline-offset:2px}.app{min-height:100vh;display:flex;flex-direction:column}.topbar{height:74px;padding:0 34px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#fbfcf9}.brand{display:flex;align-items:center;gap:12px}.brand-mark{width:38px;height:38px;border-radius:12px;background:var(--green);display:grid;place-items:center;color:#fff}.brand-mark svg{width:22px}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:-.4px}.brand-sub{font-size:11px;color:var(--muted);margin-top:2px}.top-actions{display:flex;gap:9px;align-items:center}.save-note{font-size:12px;color:var(--muted);margin-right:8px}.btn{border:1px solid var(--line);border-radius:9px;padding:10px 14px;background:#fff;color:var(--ink);font-weight:700;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:.18s}.btn:hover{border-color:#b8c5b9;background:#f8faf6}.btn svg{width:15px;height:15px}.btn-primary{background:var(--green);color:white;border-color:var(--green)}.btn-primary:hover{background:var(--green-dark);border-color:var(--green-dark)}.btn-icon{padding:8px;width:34px;height:34px}.btn-danger{color:#b44739;border-color:#f0d7d2}.workspace{width:min(1480px,100%);margin:0 auto;padding:26px 30px 34px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;flex:1}.sidebar{display:flex;flex-direction:column;gap:14px}.page-heading{padding:4px 2px 6px}.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.35px;font-weight:800;color:var(--green);margin-bottom:7px}.page-heading h1{font:800 24px/1.18 Manrope,sans-serif;letter-spacing:-.8px;margin:0 0 7px}.page-heading p{font-size:12px;line-height:1.55;color:var(--muted);margin:0}.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 2px 6px #27372b08}.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.card-title{font:800 12px Manrope,sans-serif;letter-spacing:.15px}.step{font-size:9px;color:#8c978f;background:#f2f4ef;border-radius:20px;padding:5px 8px;font-weight:700}.roof-list{display:flex;flex-direction:column;gap:9px}.roof-card{border:1px solid var(--line);border-radius:10px;padding:11px;background:#fcfdfb}.roof-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.roof-name{font-size:11px;font-weight:800;display:flex;align-items:center;gap:7px}.roof-dot{width:8px;height:8px;border-radius:3px;background:#83aa77}.roof-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field label{display:block;color:var(--muted);font-size:10px;margin-bottom:5px}.number-wrap{position:relative}.number-wrap input{height:34px;width:100%;border:1px solid #e6eae4;background:#fafbf9;border-radius:7px;padding:0 31px 0 9px;color:var(--ink);font-size:12px;font-weight:700}.number-wrap input:focus{border-color:#78a984;outline:none;box-shadow:0 0 0 3px #dcebdd}.unit{position:absolute;right:9px;top:10px;font-size:10px;color:#9aa39c;pointer-events:none}.roof-meta{font-size:10px;color:#89948c;margin-top:8px}.btn-add-roof{width:100%;margin-top:10px;border:1px dashed #b8c9b9;border-radius:8px;padding:9px;background:#f8fbf6;color:var(--green);font-size:11px;font-weight:800}.btn-add-roof:hover{background:#eef6eb}.common-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.range-row{grid-column:1/-1}.range-header{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted);margin-bottom:7px}.range-header strong{font-size:11px;color:var(--ink)}input[type=range]{width:100%;accent-color:var(--green);height:15px}.panel-count{grid-column:1/-1;padding-top:9px;border-top:1px solid #eef0ec}.hint{font-size:10px;color:#909a92;line-height:1.45;margin:10px 0 0}.main-area{min-width:0;display:flex;flex-direction:column;gap:14px}.canvas-card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 3px 12px #27372b08;min-height:500px;display:flex;flex-direction:column}.canvas-head{height:58px;padding:0 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #edf0eb}.canvas-label{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:800}.live-dot{height:8px;width:8px;background:#65b375;border-radius:50%;box-shadow:0 0 0 4px #e6f4e7}.view-switch{display:flex;background:#f0f3ee;padding:3px;border-radius:9px;gap:2px}.view-switch button{border:0;background:transparent;color:#818b83;border-radius:7px;padding:7px 12px;font-size:11px;font-weight:800}.view-switch button.active{background:#fff;color:var(--ink);box-shadow:0 1px 4px #172c3b14}.canvas-wrap{position:relative;flex:1;min-height:390px;background-color:#f8faf6;background-image:radial-gradient(#dce4d9 .8px,transparent .8px);background-size:18px 18px}.scene{width:100%;height:100%;min-height:390px;display:block;touch-action:none}.scene .panel-shape{cursor:grab}.scene .panel-shape:active{cursor:grabbing}.scene .selected{stroke:#d2ed65!important;stroke-width:3!important}.scene-hint{position:absolute;bottom:13px;left:15px;border:1px solid #e7ece5;border-radius:8px;background:#ffffffdf;padding:7px 10px;color:#68756b;font-size:10px;backdrop-filter:blur(8px)}.zoom-controls{position:absolute;right:14px;bottom:13px;display:flex;gap:5px}.zoom-controls button{width:30px;height:30px;border:1px solid #e1e7df;border-radius:8px;background:#fff;color:#405047;font-size:16px}.canvas-footer{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 17px;border-top:1px solid #edf0eb;color:#849087;font-size:10px}.selection-actions{display:flex;align-items:center;gap:8px}.selection-label{font-size:10px;color:#657067}.small-action{border:0;background:#f3f5f1;color:#4b5a4f;border-radius:6px;padding:6px 9px;font-size:10px;font-weight:700}.small-action:hover{background:#e8eee6}.small-action.danger{color:#b44739}.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 15px;min-width:0}.stat-label{font-size:10px;color:#879188;margin-bottom:7px}.stat-value{font:800 20px Manrope,sans-serif;letter-spacing:-.6px;white-space:nowrap}.stat-unit{font:600 10px 'DM Sans',sans-serif;color:#8c968e;margin-left:4px;letter-spacing:0}.stat-icon{float:right;color:#80a785}.stat-icon svg{width:17px;height:17px}.notice{border-radius:9px;font-size:11px;line-height:1.5;padding:10px 12px;display:none}.notice.show{display:block}.notice.warn{background:#fff7e6;border:1px solid #f3dfaa;color:#795b19}.notice.good{background:#edf7ed;border:1px solid #d5e8d5;color:#426b46}.mobile-label{display:none}
+    @media(max-width:980px){.workspace{grid-template-columns:280px minmax(0,1fr);padding:20px 18px;gap:14px}.stats-grid{grid-template-columns:repeat(2,1fr)}.canvas-card{min-height:460px}}
+    @media(max-width:700px){.topbar{height:62px;padding:0 15px}.save-note{display:none}.brand-sub{display:none}.workspace{display:flex;flex-direction:column;padding:17px 12px 25px;gap:14px}.page-heading h1{font-size:22px}.sidebar{display:contents}.page-heading{order:0}.main-area{order:1}.canvas-card{min-height:410px}.canvas-wrap,.scene{min-height:340px}.canvas-head{padding:0 12px}.canvas-footer{padding:8px 11px}.common-card{order:2}.roof-card-group{order:3}.sidebar .page-heading{order:0}.stats-grid{gap:7px}.stat{padding:11px}.stat-value{font-size:18px}.top-actions .btn{padding:9px 10px;font-size:11px}}
   </style>
 </head>
 <body>
-  <div id="canvas-container">
-    <div id="hud">Kéo chuột trái: Xoay 3D • Cuộn chuột: Thu phóng • Chuột phải (hoặc Shift+Kéo): Di chuyển</div>
-    <svg id="scene3d" xmlns="http://w3.org"></svg>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v2m0 14v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M3 12h2m14 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg></div>
+        <div><div class="brand-name">SOLAR STUDIO</div><div class="brand-sub">Công cụ thiết kế hệ thống mái nhà</div></div>
+      </div>
+      <div class="top-actions"><span class="save-note">Mô hình được lưu tự động trên thiết bị</span><button class="btn" id="resetBtn" title="Khôi phục cấu hình mẫu">Khôi phục mẫu</button><button class="btn btn-primary" id="autoLayoutBtn"><svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Xếp pin tự động</button></div>
+    </header>
+    <main class="workspace">
+      <aside class="sidebar">
+        <section class="page-heading"><div class="eyebrow">Bản thiết kế của bạn</div><h1>Bố trí pin mặt trời</h1><p>Điều chỉnh kích thước mái và pin, sau đó xem trước phương án lắp đặt.</p></section>
+        <section class="card roof-card-group">
+          <div class="card-head"><div class="card-title">CÁC MẶT MÁI</div><span class="step" id="roofCount">1 mặt mái</span></div>
+          <div class="roof-list" id="roofList"></div>
+          <button class="btn-add-roof" id="addRoofBtn">＋ Thêm mặt mái</button>
+        </section>
+        <section class="card common-card">
+          <div class="card-head"><div class="card-title">THÔNG SỐ TẤM PIN</div><span class="step">CẤU HÌNH CHUNG</span></div>
+          <div class="common-grid">
+            <div class="field"><label for="panelW">Chiều rộng</label><div class="number-wrap"><input type="number" id="panelW" min="0.3" max="3" step="0.01" value="1.13"><span class="unit">m</span></div></div>
+            <div class="field"><label for="panelL">Chiều dài</label><div class="number-wrap"><input type="number" id="panelL" min="0.5" max="5" step="0.01" value="2.27"><span class="unit">m</span></div></div>
+            <div class="field range-row"><div class="range-header"><label for="tilt">Độ nghiêng mái</label><strong><span id="tiltValue">25</span>°</strong></div><input type="range" id="tilt" min="0" max="60" step="1" value="25"></div>
+            <div class="field panel-count"><label for="panelCount">Số lượng tấm pin mong muốn</label><div class="number-wrap"><input type="number" id="panelCount" min="0" max="500" step="1" value="12"><span class="unit">tấm</span></div></div>
+          </div>
+          <p class="hint">Thuật toán thử cả hai hướng đặt pin trên từng mái và chọn phương án xếp được nhiều tấm nhất.</p>
+        </section>
+      </aside>
+      <section class="main-area">
+        <div class="canvas-card">
+          <div class="canvas-head"><div class="canvas-label"><span class="live-dot"></span><span id="viewTitle">Mặt bằng 2D</span></div><div class="view-switch" role="tablist" aria-label="Chế độ xem"><button type="button" class="active" data-view="2d">2D</button><button type="button" data-view="3d">3D</button></div></div>
+          <div class="canvas-wrap" id="canvasWrap">
+            <svg id="scene" class="scene" viewBox="0 0 1000 650" role="img" aria-label="Mô phỏng vị trí các tấm pin trên mái nhà"></svg>
+            <div class="scene-hint" id="sceneHint">Kéo tấm pin để điều chỉnh vị trí · Chọn pin để xóa</div>
+            <div class="zoom-controls"><button type="button" id="zoomOut" aria-label="Thu nhỏ">−</button><button type="button" id="zoomIn" aria-label="Phóng to">+</button></div>
+          </div>
+          <div class="canvas-footer"><span id="canvasStatus">Sẵn sàng thiết kế</span><div class="selection-actions"><span class="selection-label" id="selectionLabel">Chưa chọn tấm pin</span><button class="small-action" id="addPanelBtn">＋ Thêm pin</button><button class="small-action danger" id="deletePanelBtn" disabled>Xóa pin</button></div></div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5h16v14M4 10h16M9 5v14m6-14v14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="stat-label">Số tấm đã bố trí</div><div class="stat-value"><span id="statPanels">0</span><span class="stat-unit">tấm</span></div></div>
+          <div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19 12 5l8 14H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 15h8M10 11h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><div class="stat-label">Diện tích tấm pin</div><div class="stat-value"><span id="statArea">0.00</span><span class="stat-unit">m²</span></div></div>
+          <div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18m6-15H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><div class="stat-label">Công suất tham khảo</div><div class="stat-value"><span id="statPower">0.00</span><span class="stat-unit">kWp</span></div></div>
+          <div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="stat-label">Tổng diện tích mái</div><div class="stat-value"><span id="statRoofArea">0.00</span><span class="stat-unit">m²</span></div></div>
+        </div>
+        <div class="notice" id="notice"></div>
+      </section>
+    </main>
   </div>
-
-  <aside id="controls">
-    <h1>Mô phỏng 3D Pin Mặt Trời</h1>
-
-    <div class="group">
-      <div class="group-header">
-        <span class="group-title">1. DANH SÁCH KHỐI MÁI NHÀ (<span id="roofCountLabel">2</span>)</span>
-        <button type="button" class="btn-add" id="addRoofBtn">+ Thêm khối mái</button>
-      </div>
-      <div id="roofListContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
-    </div>
-
-    <div class="group">
-      <div class="group-header">
-        <span class="group-title">2. KÍCH THƯỚC TẤM PIN</span>
-      </div>
-      <div class="row"><span>Chiều dài tấm pin</span><div class="input-wrap"><input class="std-num" type="number" id="panelL" min="0.5" max="5" step="0.01" value="2.27" /><span class="unit">m</span></div></div>
-      <div class="row"><span>Chiều rộng tấm pin</span><div class="input-wrap"><input class="std-num" type="number" id="panelW" min="0.3" max="3" step="0.01" value="1.13" /><span class="unit">m</span></div></div>
-      <div class="row"><span>Độ dày tấm pin</span><div class="input-wrap"><input class="std-num" type="number" id="panelT" min="1" max="15" step="0.1" value="3.5" /><span class="unit">cm</span></div></div>
-    </div>
-
-    <div class="group">
-      <div class="group-header">
-        <span class="group-title">3. THÔNG SỐ LẮP ĐẶT CHUNG</span>
-      </div>
-      <div class="row"><span>Góc nghiêng tấm pin</span><div class="input-wrap"><input class="std-num" type="number" id="tilt" min="0" max="75" step="0.5" value="15" /><span class="unit">độ</span></div></div>
-      <div class="row"><span>Chiều cao chân giàn</span><div class="input-wrap"><input class="std-num" type="number" id="mountH" min="0.05" max="5" step="0.05" value="0.35" /><span class="unit">m</span></div></div>
-      <div class="row"><span>Khe hở giữa 2 tấm</span><div class="input-wrap"><input class="std-num" type="number" id="spacing" min="0" max="100" step="0.5" value="3" /><span class="unit">cm</span></div></div>
-      <div class="row"><span>Góc xoay hướng</span><div class="input-wrap"><input class="std-num" type="number" id="azimuth" min="-180" max="180" step="1" value="0" /><span class="unit">độ</span></div></div>
-    </div>
-
-    <div class="stats" id="statsBox"></div>
-
-    <div class="btn-row">
-      <button type="button" class="main-btn" id="resetBtn">Mặc định</button>
-      <button type="button" class="main-btn secondary" id="topViewBtn">Nhìn trên</button>
-      <button type="button" class="main-btn secondary" id="isoViewBtn">Góc 3D</button>
-    </div>
-  </aside>
-
   <script src="app.js"></script>
 </body>
 </html>
