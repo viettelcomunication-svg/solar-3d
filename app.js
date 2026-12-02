@@ -2,8 +2,10 @@
   'use strict';
 
   const STORAGE_KEY = 'solar-studio-design-v1';
+  const EDGE_MARGIN = 0.05; // Keep a small practical clearance from roof edges.
+  const PANEL_GAP = 0.02; // Requested 2 cm clear gap between adjacent panels.
   const defaults = {
-    roofs: [{ id: 'roof-1', width: 8, length: 10, height: 3.2, tilt: 25 }],
+    roofs: [{ id: 'roof-1', width: 8, length: 10, height: 3.2, tilt: 25, panelCount: 12 }],
     panelW: 1.13, panelL: 2.27, desired: 12, panels: [], view: '2d', zoom: 1
   };
   let state = loadState();
@@ -19,10 +21,18 @@
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (saved && Array.isArray(saved.roofs) && saved.roofs.length) {
-        return { ...defaults, ...saved, roofs: saved.roofs.map((r, i) => ({
+        const roofs = saved.roofs.map((r, i) => ({
           id: String(r.id || `roof-${i + 1}`), width: positive(r.width, 8), length: positive(r.length, 10),
-          height: positive(r.height, 3.2), tilt: clamp(Number(r.tilt) || 25, 0, 60)
-        })), panels: Array.isArray(saved.panels) ? saved.panels : [] };
+          height: positive(r.height, 3.2), tilt: clamp(Number(r.tilt) || 25, 0, 60),
+          panelCount: Math.max(0, Math.floor(Number(r.panelCount) || 0))
+        }));
+        // Upgrade existing saved designs: retain the current per-roof distribution.
+        if (Array.isArray(saved.panels)) roofs.forEach(roof => {
+          if (!Number.isFinite(Number((saved.roofs.find(r => String(r.id) === roof.id) || {}).panelCount))) {
+            roof.panelCount = saved.panels.filter(p => p.roofId === roof.id).length;
+          }
+        });
+        return { ...defaults, ...saved, roofs, panels: Array.isArray(saved.panels) ? saved.panels : [] };
       }
     } catch (_) { /* Start with the sample design if browser storage is unavailable. */ }
     return JSON.parse(JSON.stringify(defaults));
@@ -34,12 +44,16 @@
   function makeId() { return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
   function roofById(id) { return state.roofs.find(r => r.id === id); }
   function panelSize() { return { w: positive(state.panelW, 1.13), l: positive(state.panelL, 2.27) }; }
+  function perRoofCountsEnabled() { return state.roofs.length > 2; }
 
   function buildRoofCards() {
     const host = document.getElementById('roofList');
-    document.getElementById('roofCount').textContent = `${state.roofs.length} ${state.roofs.length === 1 ? 'mặt mái' : 'mặt mái'}`;
+    document.getElementById('roofCount').textContent = `${state.roofs.length} mặt mái`;
     host.innerHTML = state.roofs.map((roof, index) => {
       const color = colors[index % colors.length];
+      const countField = perRoofCountsEnabled()
+        ? `<div class="field roof-panel-count"><label>Số tấm pin trên mái ${index + 1}</label><div class="number-wrap"><input type="number" min="0" max="500" step="1" value="${Math.floor(roof.panelCount || 0)}" data-roof="${esc(roof.id)}" data-prop="panelCount" aria-label="Số lượng tấm pin mặt mái ${index + 1}"><span class="unit">tấm</span></div></div>`
+        : '';
       return `<article class="roof-card" data-roof-card="${esc(roof.id)}">
         <div class="roof-card-head"><span class="roof-name"><i class="roof-dot" style="background:${color}"></i>Mặt mái ${index + 1}</span>
         ${state.roofs.length > 1 ? `<button class="btn btn-icon" type="button" data-remove-roof="${esc(roof.id)}" aria-label="Xóa mặt mái ${index + 1}" title="Xóa mặt mái">×</button>` : ''}</div>
@@ -48,9 +62,16 @@
           <div class="field"><label>Chiều dài</label><div class="number-wrap"><input type="number" min="1" max="100" step="0.1" value="${roof.length}" data-roof="${esc(roof.id)}" data-prop="length" aria-label="Chiều dài mặt mái ${index + 1}"><span class="unit">m</span></div></div>
           <div class="field"><label>Độ nghiêng</label><div class="number-wrap"><input type="number" min="0" max="60" step="1" value="${roof.tilt}" data-roof="${esc(roof.id)}" data-prop="tilt" aria-label="Độ nghiêng mặt mái ${index + 1}"><span class="unit">°</span></div></div>
           <div class="field"><label>Chiều cao mép</label><div class="number-wrap"><input type="number" min="0.5" max="30" step="0.1" value="${roof.height}" data-roof="${esc(roof.id)}" data-prop="height" aria-label="Chiều cao mặt mái ${index + 1}"><span class="unit">m</span></div></div>
+          ${countField}
         </div><div class="roof-meta" data-roof-meta="${esc(roof.id)}">— tấm được bố trí</div>
       </article>`;
     }).join('');
+    const totalField = document.querySelector('.panel-count');
+    if (totalField) totalField.hidden = perRoofCountsEnabled();
+    const hint = document.querySelector('.common-card .hint');
+    if (hint) hint.textContent = perRoofCountsEnabled()
+      ? 'Nhập số lượng riêng cho từng mái. Công cụ sẽ tự xếp pin theo cả hai hướng, với khe hở 2 cm và khoảng lùi 5 cm ở mép mái.'
+      : 'Nhập tổng số lượng pin cần bố trí. Công cụ thử cả hai hướng đặt pin, dùng khe hở 2 cm và khoảng lùi 5 cm ở mép mái.';
   }
 
   function updateInputs() {
@@ -72,31 +93,53 @@
     });
   }
 
-  // Generate regular candidates in both panel orientations, then keep the denser fit per roof.
+  // Pack from one roof corner, keeping a 2 cm gap between panels and 5 cm edge clearance.
   function candidatesForRoof(roof) {
     const { w, l } = panelSize();
-    const margin = 0.12, gap = 0.035;
     function grid(panelW, panelL, rotated) {
-      const cols = Math.floor((roof.width - 2 * margin + gap) / (panelW + gap));
-      const rows = Math.floor((roof.length - 2 * margin + gap) / (panelL + gap));
+      const usableW = roof.width - EDGE_MARGIN * 2;
+      const usableL = roof.length - EDGE_MARGIN * 2;
+      const cols = Math.floor((usableW + PANEL_GAP + 1e-9) / (panelW + PANEL_GAP));
+      const rows = Math.floor((usableL + PANEL_GAP + 1e-9) / (panelL + PANEL_GAP));
       if (cols <= 0 || rows <= 0) return [];
       const slots = [];
-      const spanW = cols * panelW + (cols - 1) * gap;
-      const spanL = rows * panelL + (rows - 1) * gap;
+      const startX = -roof.width / 2 + EDGE_MARGIN + panelW / 2;
+      const startZ = -roof.length / 2 + EDGE_MARGIN + panelL / 2;
       for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-        slots.push({ roofId: roof.id, x: -spanW / 2 + panelW / 2 + col * (panelW + gap), z: -spanL / 2 + panelL / 2 + row * (panelL + gap), rotated, w: panelW, l: panelL });
+        slots.push({ roofId: roof.id, x: startX + col * (panelW + PANEL_GAP), z: startZ + row * (panelL + PANEL_GAP), rotated, w: panelW, l: panelL });
       }
       return slots;
     }
     const portrait = grid(w, l, false), landscape = grid(l, w, true);
-    return landscape.length > portrait.length ? landscape : portrait;
+    if (landscape.length > portrait.length) return landscape;
+    if (portrait.length > landscape.length) return portrait;
+    // On a capacity tie, choose the orientation with less unused roof area at the far edges.
+    if (!portrait.length) return portrait;
+    const waste = slots => {
+      const last = slots[slots.length - 1];
+      return (roof.width / 2 - (last.x + last.w / 2)) + (roof.length / 2 - (last.z + last.l / 2));
+    };
+    return waste(landscape) < waste(portrait) ? landscape : portrait;
   }
 
   function autoLayout() {
     const roofs = roofCenters();
-    const slots = roofs.flatMap(candidatesForRoof);
-    const count = Math.min(Math.max(0, Math.floor(Number(state.desired) || 0)), slots.length);
-    state.panels = slots.slice(0, count).map(slot => ({ id: makeId(), roofId: slot.roofId, x: slot.x, z: slot.z, rotated: slot.rotated }));
+    const slotsByRoof = roofs.map(roof => ({ roof, slots: candidatesForRoof(roof) }));
+    const placements = [];
+    if (perRoofCountsEnabled()) {
+      slotsByRoof.forEach(({ roof, slots }) => {
+        const wanted = Math.max(0, Math.floor(Number(roof.panelCount) || 0));
+        slots.slice(0, Math.min(wanted, slots.length)).forEach(slot => placements.push(slot));
+      });
+    } else {
+      let remaining = Math.max(0, Math.floor(Number(state.desired) || 0));
+      slotsByRoof.forEach(({ slots }) => {
+        const take = Math.min(remaining, slots.length);
+        placements.push(...slots.slice(0, take));
+        remaining -= take;
+      });
+    }
+    state.panels = placements.map(slot => ({ id: makeId(), roofId: slot.roofId, x: slot.x, z: slot.z, rotated: slot.rotated }));
     selectedId = null;
     save();
     render();
@@ -131,7 +174,6 @@
       svgEl('rect', { x: p.x, y: p.y, width: roof.width * scale, height: roof.length * scale, rx: 5, fill: '#e9eee5', stroke: color, 'stroke-width': 2, filter: 'url(#roofShadow)' });
       const label = svgEl('text', { x: p.x + 10, y: p.y + 17, fill: '#66766a', 'font-size': 11, 'font-weight': 700 });
       label.textContent = `MÁI ${index + 1} · ${roof.width} × ${roof.length} m`;
-      // Eave guides communicate the selected roof plane without cluttering panel outlines.
       for (let i = 1; i < 4; i++) {
         const y = p.y + roof.length * scale * i / 4;
         svgEl('line', { x1: p.x + 1, y1: y, x2: p.x + roof.width * scale - 1, y2: y, stroke: '#d9e1d6', 'stroke-width': 1, 'stroke-dasharray': '3 5' });
@@ -161,10 +203,7 @@
       const depth = y * sp + rz * cp;
       return { x: 500 + rx * scale, y: 340 - py * scale + depth * scale * .035, d: depth };
     };
-    const polygon = (points, fill, stroke, attrs = {}) => {
-      const el = svgEl('polygon', { points: points.map(p => `${p.x},${p.y}`).join(' '), fill, stroke, 'stroke-width': 1.2, ...attrs });
-      return el;
-    };
+    const polygon = (points, fill, stroke, attrs = {}) => svgEl('polygon', { points: points.map(p => `${p.x},${p.y}`).join(' '), fill, stroke, 'stroke-width': 1.2, ...attrs });
     const faces = [];
     roofs.forEach((roof, index) => {
       const x0 = roof.cx - roof.width / 2, x1 = roof.cx + roof.width / 2;
@@ -186,7 +225,6 @@
       const size = panelSize(), w = panel.rotated ? size.l : size.w, l = panel.rotated ? size.w : size.l;
       const z = panel.z, slope = roof.tilt * Math.PI / 180;
       const surfaceY = roof.height + (z + roof.length / 2) / roof.length * (Math.tan(slope) * roof.length / 2) + .08;
-      // Lay each panel on the roof plane; its long dimension follows the slope.
       const along = panel.rotated ? w : l, across = panel.rotated ? l : w;
       const dz = along * Math.cos(slope) / 2, dy = along * Math.sin(slope) / 2;
       const corners = [
@@ -205,6 +243,12 @@
     svgEl('text', { x: 500, y: 610, fill: '#9aa59b', 'font-size': 10, 'text-anchor': 'middle' }).textContent = 'Phối cảnh 3D · Kéo nền để xoay góc nhìn';
   }
 
+  function requestedTotal() {
+    return perRoofCountsEnabled()
+      ? state.roofs.reduce((sum, roof) => sum + Math.max(0, Math.floor(Number(roof.panelCount) || 0)), 0)
+      : Math.max(0, Math.floor(Number(state.desired) || 0));
+  }
+
   function render() {
     const size = panelSize();
     if (state.view === '3d') draw3D(); else draw2D();
@@ -219,18 +263,24 @@
     document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === state.view));
     const counts = Object.fromEntries(state.roofs.map(r => [r.id, 0]));
     state.panels.forEach(p => { if (counts[p.roofId] !== undefined) counts[p.roofId]++; });
-    state.roofs.forEach(r => { const el = document.querySelector(`[data-roof-meta="${r.id}"]`); if (el) el.textContent = `${counts[r.id]} tấm được bố trí`; });
+    state.roofs.forEach(r => {
+      const el = document.querySelector(`[data-roof-meta="${r.id}"]`);
+      if (el) el.textContent = perRoofCountsEnabled() ? `${counts[r.id]} / ${r.panelCount || 0} tấm được bố trí` : `${counts[r.id]} tấm được bố trí`;
+    });
     const selected = state.panels.find(p => p.id === selectedId);
     document.getElementById('selectionLabel').textContent = selected ? `Đã chọn pin ${state.panels.indexOf(selected) + 1}` : 'Chưa chọn tấm pin';
     document.getElementById('deletePanelBtn').disabled = !selected;
-    document.getElementById('canvasStatus').textContent = `${state.roofs.length} mặt mái · ${state.panels.length} tấm pin`;
+    document.getElementById('canvasStatus').textContent = `${state.roofs.length} mặt mái · ${state.panels.length} tấm pin · khe hở 2 cm`;
+    const wanted = requestedTotal();
     const notice = document.getElementById('notice');
-    if (state.panels.length < Number(state.desired)) {
+    if (state.panels.length < wanted) {
       notice.className = 'notice show warn';
-      notice.textContent = `Có thể bố trí ${state.panels.length}/${state.desired} tấm theo thông số hiện tại. Hãy tăng kích thước mái, giảm kích thước tấm hoặc giảm số lượng mong muốn.`;
+      notice.textContent = perRoofCountsEnabled()
+        ? `Một hoặc nhiều mái không đủ chỗ: đã bố trí ${state.panels.length}/${wanted} tấm theo số lượng yêu cầu. Thử giảm số tấm hoặc tăng kích thước mái.`
+        : `Có thể bố trí ${state.panels.length}/${wanted} tấm theo thông số hiện tại. Hãy tăng kích thước mái, giảm kích thước tấm hoặc giảm số lượng mong muốn.`;
     } else {
       notice.className = 'notice show good';
-      notice.textContent = `Đã bố trí đủ ${state.panels.length} tấm pin. Ước tính công suất dùng mức tham khảo 210 W/m²; kết quả thực tế phụ thuộc thiết bị và điều kiện lắp đặt.`;
+      notice.textContent = `Đã bố trí đủ ${state.panels.length} tấm pin, cách nhau 2 cm và chừa 5 cm ở mép mái. Công suất tham khảo dùng mức 210 W/m².`;
     }
     save();
   }
@@ -241,19 +291,14 @@
     const roof = roofById(input.dataset.roof); if (!roof) return;
     const prop = input.dataset.prop, value = Number(input.value);
     if (!Number.isFinite(value)) return;
-    roof[prop] = clamp(value, prop === 'tilt' ? 0 : prop === 'height' ? .5 : 1, prop === 'tilt' ? 60 : 100);
-    // Roof dimensions affect available slots; avoid silently leaving a panel outside after resizing.
-    if (prop === 'width' || prop === 'length') {
-      const halfW = roof.width / 2, halfL = roof.length / 2, s = panelSize();
-      state.panels = state.panels.filter(p => {
-        if (p.roofId !== roof.id) return true;
-        const pw = p.rotated ? s.l : s.w, pl = p.rotated ? s.w : s.l;
-        p.x = clamp(p.x, -halfW + pw / 2, halfW - pw / 2);
-        p.z = clamp(p.z, -halfL + pl / 2, halfL - pl / 2);
-        return pw <= roof.width && pl <= roof.length;
-      });
+    if (prop === 'panelCount') {
+      roof.panelCount = clamp(Math.floor(value), 0, 500);
+      autoLayout();
+      return;
     }
-    render();
+    roof[prop] = clamp(value, prop === 'tilt' ? 0 : prop === 'height' ? .5 : 1, prop === 'tilt' ? 60 : 100);
+    if (prop === 'width' || prop === 'length') autoLayout();
+    else render();
   }
 
   document.getElementById('roofList').addEventListener('input', onRoofInput);
@@ -262,17 +307,29 @@
     const id = button.dataset.removeRoof;
     state.roofs = state.roofs.filter(r => r.id !== id);
     state.panels = state.panels.filter(p => p.roofId !== id);
-    if (!state.roofs.length) state.roofs.push({ id: makeId(), width: 8, length: 10, height: 3.2, tilt: 25 });
-    selectedId = null; buildRoofCards(); render();
+    if (!state.roofs.length) state.roofs.push({ id: makeId(), width: 8, length: 10, height: 3.2, tilt: 25, panelCount: 0 });
+    selectedId = null; buildRoofCards(); autoLayout();
   });
   document.getElementById('addRoofBtn').addEventListener('click', () => {
     const last = state.roofs[state.roofs.length - 1];
-    state.roofs.push({ id: makeId(), width: last.width, length: last.length, height: last.height, tilt: last.tilt });
-    buildRoofCards(); render();
+    state.roofs.push({ id: makeId(), width: last.width, length: last.length, height: last.height, tilt: last.tilt, panelCount: 0 });
+    buildRoofCards();
+    // A newly enabled per-roof mode begins with the existing layout's actual per-roof counts.
+    if (perRoofCountsEnabled()) state.roofs.forEach(roof => { roof.panelCount = state.panels.filter(p => p.roofId === roof.id).length; });
+    buildRoofCards(); autoLayout();
   });
-  document.getElementById('panelW').addEventListener('input', e => { const n = Number(e.target.value); if (n > 0 && n <= 3) { state.panelW = n; render(); } });
-  document.getElementById('panelL').addEventListener('input', e => { const n = Number(e.target.value); if (n > 0 && n <= 5) { state.panelL = n; render(); } });
-  document.getElementById('panelCount').addEventListener('input', e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) { state.desired = Math.min(500, Math.floor(n)); autoLayout(); } });
+  document.getElementById('panelW').addEventListener('input', e => {
+    const n = Number(e.target.value);
+    if (n > 0 && n <= 3) { state.panelW = n; autoLayout(); }
+  });
+  document.getElementById('panelL').addEventListener('input', e => {
+    const n = Number(e.target.value);
+    if (n > 0 && n <= 5) { state.panelL = n; autoLayout(); }
+  });
+  document.getElementById('panelCount').addEventListener('input', e => {
+    const n = Number(e.target.value);
+    if (Number.isFinite(n) && n >= 0) { state.desired = Math.min(500, Math.floor(n)); autoLayout(); }
+  });
   document.getElementById('tilt').addEventListener('input', e => {
     const value = Number(e.target.value); state.roofs.forEach(r => { r.tilt = value; });
     document.getElementById('tiltValue').textContent = value;
@@ -285,15 +342,20 @@
     state = JSON.parse(JSON.stringify(defaults)); selectedId = null; buildRoofCards(); updateInputs(); autoLayout();
   });
   document.getElementById('addPanelBtn').addEventListener('click', () => {
-    const roofList = roofCenters(), s = panelSize();
+    const roofList = roofCenters(), size = panelSize();
     for (const roof of roofList) {
       const slots = candidatesForRoof(roof);
       const occupied = state.panels.filter(p => p.roofId === roof.id);
       const free = slots.find(slot => !occupied.some(p => Math.abs(p.x - slot.x) < .02 && Math.abs(p.z - slot.z) < .02));
       if (free) {
         state.panels.push({ id: makeId(), roofId: roof.id, x: free.x, z: free.z, rotated: free.rotated });
-        state.desired = Math.max(Number(state.desired) || 0, state.panels.length);
-        document.getElementById('panelCount').value = state.desired;
+        if (perRoofCountsEnabled()) {
+          const target = roofById(roof.id); target.panelCount = Math.max(Number(target.panelCount) || 0, occupied.length + 1);
+          const input = document.querySelector(`[data-roof="${roof.id}"][data-prop="panelCount"]`); if (input) input.value = target.panelCount;
+        } else {
+          state.desired = Math.max(Number(state.desired) || 0, state.panels.length);
+          document.getElementById('panelCount').value = state.desired;
+        }
         selectedId = state.panels[state.panels.length - 1].id; render(); return;
       }
     }
@@ -301,8 +363,16 @@
   });
   document.getElementById('deletePanelBtn').addEventListener('click', () => {
     if (!selectedId) return;
+    const deleted = state.panels.find(p => p.id === selectedId);
     state.panels = state.panels.filter(p => p.id !== selectedId); selectedId = null;
-    state.desired = state.panels.length; document.getElementById('panelCount').value = state.desired; render();
+    if (perRoofCountsEnabled() && deleted) {
+      const roof = roofById(deleted.roofId);
+      if (roof) roof.panelCount = state.panels.filter(p => p.roofId === roof.id).length;
+      buildRoofCards();
+    } else {
+      state.desired = state.panels.length; document.getElementById('panelCount').value = state.desired;
+    }
+    render();
   });
   document.getElementById('zoomIn').addEventListener('click', () => { state.zoom = clamp(state.zoom * 1.15, .55, 2.4); render(); });
   document.getElementById('zoomOut').addEventListener('click', () => { state.zoom = clamp(state.zoom / 1.15, .55, 2.4); render(); });
@@ -338,11 +408,11 @@
     const roof = dragState.roof, size = panelSize(), w = panel.rotated ? size.l : size.w, l = panel.rotated ? size.w : size.l;
     const wantedX = dragState.x + (point.x - dragState.startX) / dragState.scale;
     const wantedZ = dragState.z + (point.y - dragState.startY) / dragState.scale;
-    const nextX = clamp(wantedX, -roof.width / 2 + w / 2, roof.width / 2 - w / 2);
-    const nextZ = clamp(wantedZ, -roof.length / 2 + l / 2, roof.length / 2 - l / 2);
+    const nextX = clamp(wantedX, -roof.width / 2 + EDGE_MARGIN + w / 2, roof.width / 2 - EDGE_MARGIN - w / 2);
+    const nextZ = clamp(wantedZ, -roof.length / 2 + EDGE_MARGIN + l / 2, roof.length / 2 - EDGE_MARGIN - l / 2);
     const collision = state.panels.some(other => other.id !== panel.id && other.roofId === panel.roofId &&
-      Math.abs(other.x - nextX) < ((other.rotated ? size.l : size.w) + w) / 2 - .025 &&
-      Math.abs(other.z - nextZ) < ((other.rotated ? size.w : size.l) + l) / 2 - .025);
+      Math.abs(other.x - nextX) < ((other.rotated ? size.l : size.w) + w) / 2 + PANEL_GAP - 1e-6 &&
+      Math.abs(other.z - nextZ) < ((other.rotated ? size.w : size.l) + l) / 2 + PANEL_GAP - 1e-6);
     if (!collision) { panel.x = nextX; panel.z = nextZ; render(); }
   });
   svg.addEventListener('pointerup', () => { dragState = null; save(); });
@@ -355,5 +425,5 @@
   });
 
   buildRoofCards(); updateInputs();
-  if (!state.panels.length && state.desired > 0) autoLayout(); else render();
+  if (!state.panels.length && requestedTotal() > 0) autoLayout(); else render();
 })();
